@@ -1,0 +1,94 @@
+name: Go Package Watch
+description: Run the Go Package Search Scraper Apify Actor and save new, version-changed, updated or removed pkg.go.dev package rows plus a plain-text digest.
+author: benthepythondev
+branding:
+  icon: package
+  color: blue
+inputs:
+  apify_token:
+    description: Apify API token with permission to run Actors.
+    required: true
+  query:
+    description: pkg.go.dev search query, such as jwt, http or github.com/golang-jwt/jwt/v5. Defaults to http.
+    required: false
+    default: http
+  max_results:
+    description: Maximum number of pkg.go.dev search rows the Actor returns (1 to 1000). Defaults to 25.
+    required: false
+    default: '25'
+  keyword_filter:
+    description: Optional comma-separated local include filter on package, import path, synopsis, license, version and query. Case-insensitive.
+    required: false
+    default: ''
+  exclude_keyword:
+    description: Optional comma-separated local exclude filter on the same fields. Case-insensitive.
+    required: false
+    default: ''
+  license_filter:
+    description: Optional comma-separated license names or fragments, such as MIT, Apache-2.0 or BSD. Case-insensitive.
+    required: false
+    default: ''
+  min_imports:
+    description: Minimum Imported by count from pkg.go.dev metadata; 0 disables the filter.
+    required: false
+    default: '0'
+  state_file:
+    description: JSON file storing seen package snapshots so later runs report only new, version-changed, updated or removed rows. Leave empty to report every package as new.
+    required: false
+    default: go-package-search-state.json
+  output_path:
+    description: File path for the JSON array of changed package rows.
+    required: false
+    default: go-package-search.json
+  digest_path:
+    description: File path for the plain-text digest.
+    required: false
+    default: go-package-search-digest.txt
+outputs:
+  count:
+    description: Number of new, version-changed, updated or removed package rows returned.
+    value: ${{ steps.run.outputs.count }}
+  new_count:
+    description: Number of packages seen for the first time.
+    value: ${{ steps.run.outputs.new_count }}
+  version_changed_count:
+    description: Number of packages whose version changed.
+    value: ${{ steps.run.outputs.version_changed_count }}
+  updated_count:
+    description: Number of packages whose other tracked fields changed.
+    value: ${{ steps.run.outputs.updated_count }}
+  removed_count:
+    description: Number of packages missing from a complete search result.
+    value: ${{ steps.run.outputs.removed_count }}
+  digest:
+    description: Plain-text digest of the changed packages, ready for Slack or email.
+    value: ${{ steps.run.outputs.digest }}
+  output_path:
+    description: Path of the written JSON file.
+    value: ${{ steps.run.outputs.output_path }}
+  digest_path:
+    description: Path of the written digest file.
+    value: ${{ steps.run.outputs.digest_path }}
+  watch_key:
+    description: Snapshot scope computed from the query, result cap and local filters.
+    value: ${{ steps.run.outputs.watch_key }}
+runs:
+  using: composite
+  steps:
+    - id: run
+      shell: bash
+      env:
+        APIFY_TOKEN: ${{ inputs.apify_token }}
+        GO_PKG_QUERY: ${{ inputs.query }}
+        GO_PKG_MAX_RESULTS: ${{ inputs.max_results }}
+        GO_PKG_KEYWORD_FILTER: ${{ inputs.keyword_filter }}
+        GO_PKG_EXCLUDE_KEYWORD: ${{ inputs.exclude_keyword }}
+        GO_PKG_LICENSE_FILTER: ${{ inputs.license_filter }}
+        GO_PKG_MIN_IMPORTS: ${{ inputs.min_imports }}
+        GO_PKG_STATE_FILE: ${{ inputs.state_file }}
+      run: |
+        python3 "${{ github.action_path }}/scripts/run_go_package_search_watch.py" \
+          --output "${{ inputs.output_path }}" \
+          --digest-output "${{ inputs.digest_path }}" \
+          --state-file "${{ inputs.state_file }}" \
+          --github-output "$GITHUB_OUTPUT"

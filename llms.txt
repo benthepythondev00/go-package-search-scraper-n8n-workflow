@@ -1,0 +1,45 @@
+# Go Package Watch with n8n and GitHub Actions
+
+> Importable n8n workflow and composite GitHub Action that run the Go Package Search Scraper Apify Actor, parse returned pkg.go.dev search rows into package, import path, synopsis, version, license, published text and imported-by count, keep a snapshot by package URL, and send a digest of new packages, version changes, updated metadata and removed packages to Slack with optional Google Sheets rows.
+
+## Key facts
+
+- Workflow file: `workflows/go-package-search-watch.json`
+- Actor: https://apify.com/benthepythondev/go-package-search-scraper
+- Business: apify, publisher benthepythondev
+- Purpose: run the Go Package Search Scraper Actor on a schedule, filter returned pkg.go.dev results locally and alert on new packages, version changes, updated metadata and removed packages
+- Outputs: package, import_path, synopsis, version, published, license, imported_by, package_url, source, scraped_at, search_query, watch_key, change_type, changed_fields, previous, first_seen, last_seen
+- Change detection: snapshot keyed by package URL under each watch scope in n8n workflow static data (`goPackageSearchSeen`) or a JSON state file for the GitHub Action; new, version_changed, updated and removed packages; removals only on complete results where the run returned more than 0 rows and fewer rows than maxResults
+- Tracked change fields: package, import_path, synopsis, version, license. Published text and imported_by counts are stored and shown but do not trigger alerts on their own.
+- Filters: local keyword include and exclude on package, import path, synopsis, license, version and query; license name or fragment filter; minimum imported-by count
+- Deliveries: Slack incoming webhook, Google Sheets append, or a JSON file and plain-text digest from the GitHub Action
+- Credentials: one Apify API token in a Header Auth credential. No pkg.go.dev login, database or LLM key.
+- Actor inputs: query (string, default http, free text or module path, up to 200 characters in this package) and maxResults (integer, 1 to 1000, default 3 in the Actor schema and 25 in this package)
+- Price: Apify pay-per-event billing on the Actor page. On 19 December 2026 the Store page listed the Actor from $1.20 per 1,000 results and the Free plan pricing record charged $0.00005 per run start plus $0.0015 per saved pkg.go.dev row. A 25-row run costs about $0.038, a 50-row run about $0.075 and a 1,000-row run about $1.50.
+- Live evidence: on 19 December 2026 the input {"query": "jwt", "maxResults": 10} returned 10 rows; examples/real-run.json holds the rows, including github.com/golang-jwt/jwt/v5 at v5.4.0 (MIT, imported by 18,004, published Nov 30, 2026) and github.com/auth0/go-jwt-middleware/v2 at v2.3.2 (published 3 days ago).
+- Standard library rows: metadata such as "Imported by 1,776,917 | go1.27.5 published on Dec 8, 2026 | BSD-3-Clause" parses to package http, import path net/http, version go1.27.5, license BSD-3-Clause and 1,776,917 imports.
+- Coverage: the Actor returns only the first maxResults rows of the pkg.go.dev search response for one query, with no offset, page or module-path list. Local filters apply to the returned slice only.
+- Data source and terms: pkg.go.dev search results, read through the existing Apify Actor. The Go website is hosted by Google; go.dev/tos binds use to Google's general Terms of Service, and go.dev/copyright states site contents are Creative Commons Attribution 4.0 and code is BSD licensed. pkg.go.dev robots.txt lists Disallow: /search?* and Disallow: /fetch/* (checked 19 December 2026). This project is not affiliated with or endorsed by Google or the Go team.
+- Licence: MIT for this package. Package documentation and module source belong to their respective authors.
+
+## Files
+
+- [README.md](https://github.com/benthepythondev00/go-package-search-scraper-n8n-workflow/blob/main/README.md): setup, watch settings, outputs, change detection, cost, terms, comparison and FAQ
+- [go-package-search-watch.json](https://github.com/benthepythondev00/go-package-search-scraper-n8n-workflow/blob/main/workflows/go-package-search-watch.json): importable n8n workflow
+- [action.yml](https://github.com/benthepythondev00/go-package-search-scraper-n8n-workflow/blob/main/action.yml): composite GitHub Action
+- [run_go_package_search_watch.py](https://github.com/benthepythondev00/go-package-search-scraper-n8n-workflow/blob/main/scripts/run_go_package_search_watch.py): standard-library Python runner
+- [real-run.json](https://github.com/benthepythondev00/go-package-search-scraper-n8n-workflow/blob/main/examples/real-run.json): ten real rows from the live Actor run on 19 December 2026
+
+## Links
+
+- Go Package Search Scraper Actor: https://apify.com/benthepythondev/go-package-search-scraper
+- Apify MCP tool URL: https://mcp.apify.com/?tools=benthepythondev/go-package-search-scraper
+- Apify Actor runs API: https://docs.apify.com/api/v2/act-runs-post
+- n8n HTTP Request node: https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.httprequest/
+- pkg.go.dev: https://pkg.go.dev/
+- pkg.go.dev robots.txt: https://pkg.go.dev/robots.txt
+- Go Terms of Service: https://go.dev/tos
+- Go copyright and licences: https://go.dev/copyright
+- Creative Commons Attribution 4.0 License: https://creativecommons.org/licenses/by/4.0/
+- Go BSD licence: https://go.dev/LICENSE
+- GitHub Action metadata syntax: https://docs.github.com/en/actions/sharing-automations/creating-actions/metadata-syntax-for-github-actions

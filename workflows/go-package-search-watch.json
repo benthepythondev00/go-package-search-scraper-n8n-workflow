@@ -1,0 +1,319 @@
+{
+  "name": "Watch Go packages with Slack and Google Sheets",
+  "nodes": [
+    {
+      "name": "Start here",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -760,
+        -360
+      ],
+      "parameters": {
+        "width": 560,
+        "height": 420,
+        "content": "## Daily Go package watch\n\nRuns the [Go Package Search Scraper](https://apify.com/benthepythondev/go-package-search-scraper) Actor on a schedule, parses every returned pkg.go.dev result into package, import path, synopsis, version, license, imported-by count and published text, compares it with the previous snapshot, and sends new packages, version changes, updated metadata and removed packages to Slack plus Google Sheets rows.\n\n**Who it is for:** Go developers, platform and DevSecOps teams, dependency researchers, software catalogue owners and developer-tooling teams that monitor pkg.go.dev search results.\n\n**How it works:** set the query, result cap and local filters, attach an Apify token, run once to seed the snapshot, then activate the schedule. The snapshot lives in n8n workflow static data under `goPackageSearchSeen`, so no database is needed.\n\n**Requirements:** an Apify API token in the Header Auth credential `Authorization: Bearer YOUR_APIFY_TOKEN`. Replace the Slack webhook and Google Sheet placeholders before activating.\n\n**Cost:** on 19 December 2026 the Actor Store page listed it from $1.20 per 1,000 results. On the Free plan, Apify charged $0.00005 per run start plus $0.0015 per saved result. A 25-result run costs about $0.038."
+      }
+    },
+    {
+      "name": "Configure watch",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -140,
+        -340
+      ],
+      "parameters": {
+        "width": 440,
+        "height": 320,
+        "content": "### 1. Configure watch\n\nEdit **Set watch settings**. `query` accepts free text such as `jwt` or a module path such as `github.com/golang-jwt/jwt/v5` (default `http`). `maxResults` caps how many pkg.go.dev search rows the Actor returns (1 to 1000, default 25). On 19 December 2026 the Actor Store page listed the price from $1.20 per 1,000 results, and the Free plan charged $0.00005 per run start plus $0.0015 per saved row.\n\n`keywordFilter` and `excludeKeyword` match package, import path, synopsis, license, version and the query locally. `licenseFilter` accepts comma-separated license names or parts, such as `MIT, Apache-2.0, BSD`. `minImports` keeps rows whose `Imported by` count is at least that number; `0` disables the filter. Local filters run after the Actor saves rows, so they do not lower the event charge."
+      }
+    },
+    {
+      "name": "Daily schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -440,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Set watch settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -180,
+        0
+      ],
+      "parameters": {
+        "mode": "manual",
+        "duplicateItem": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "gopkg0000001",
+              "name": "query",
+              "value": "http",
+              "type": "string"
+            },
+            {
+              "id": "gopkg0000002",
+              "name": "maxResults",
+              "value": 25,
+              "type": "number"
+            },
+            {
+              "id": "gopkg0000003",
+              "name": "keywordFilter",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "gopkg0000004",
+              "name": "excludeKeyword",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "gopkg0000005",
+              "name": "licenseFilter",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "gopkg0000006",
+              "name": "minImports",
+              "value": 0,
+              "type": "number"
+            },
+            {
+              "id": "gopkg0000007",
+              "name": "slackWebhookUrl",
+              "value": "https://hooks.slack.com/services/REPLACE/WITH/YOUR/WEBHOOK",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Authorize Apify",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        120,
+        -320
+      ],
+      "parameters": {
+        "width": 420,
+        "height": 280,
+        "content": "### 2. Authorize Apify\n\nCreate an **HTTP Request** credential of type **Header Auth** with header name `Authorization` and value `Bearer YOUR_APIFY_TOKEN` (the full header reads `Authorization: Bearer YOUR_APIFY_TOKEN`). Select it on **Run Go Package Search Scraper**. Never paste a token into the workflow JSON or the Set node.\n\nThe HTTP Request node calls `run-sync-get-dataset-items` with a 300-second timeout and sends only `query` and `maxResults` from the Set node. pkg.go.dev needs no login or API key."
+      }
+    },
+    {
+      "name": "Run Go Package Search Scraper",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        120,
+        20
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/benthepythondev~go-package-search-scraper/run-sync-get-dataset-items",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify({ query: (function (value) { var text = value === null || value === undefined ? '' : String(value).replace(/\\s+/g, ' ').trim(); return text || 'http'; })($json.query), maxResults: (function (value) { var n = Math.trunc(Number(value)); if (!Number.isFinite(n) || n < 1) n = 25; return Math.max(1, Math.min(1000, n)); })($json.maxResults) }) }}",
+        "options": {
+          "timeout": 300000
+        }
+      }
+    },
+    {
+      "name": "Detect package changes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        420,
+        -320
+      ],
+      "parameters": {
+        "width": 460,
+        "height": 300,
+        "content": "### 3. Detect package changes\n\nThe Code node drops the Actor `no_results` marker, cleans each pkg.go.dev result, parses `Imported by`, version, license and published text from the metadata string, applies the local filters, keeps a snapshot under `goPackageSearchSeen` keyed by the watch scope and package URL, and emits only changed packages.\n\nTracked change fields are package, import path, synopsis, version and license. A version change is reported as `version_changed`; any other tracked edit is `updated`. Published text and imported-by counts are stored and displayed but do not trigger alerts, because relative dates such as \"3 days ago\" shift daily and popularity counts move often. Removals are reported only on a complete run that returned more than 0 rows and fewer rows than `maxResults`."
+      }
+    },
+    {
+      "name": "Compare package snapshot",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        420,
+        20
+      ],
+      "parameters": {
+        "jsCode": "const settings = $('Set watch settings').first().json;\nconst input = $input.all().map((item) => item.json);\nconst rows = [];\nfor (const entry of input) {\n  if (Array.isArray(entry)) {\n    for (const row of entry) rows.push(row);\n  } else if (entry && Array.isArray(entry.items)) {\n    for (const row of entry.items) rows.push(row);\n  } else if (entry && Array.isArray(entry.data)) {\n    for (const row of entry.data) rows.push(row);\n  } else if (entry && typeof entry === 'object') {\n    rows.push(entry);\n  }\n}\nconst clean = (value) => value === null || value === undefined ? '' : String(value).replace(/\\u00a0/g, ' ').replace(/\\s+/g, ' ').trim();\nconst cleanValue = (value) => {\n  if (value === null || value === undefined) return '';\n  if (typeof value === 'boolean') return value ? 'true' : 'false';\n  return clean(value);\n};\nconst clampMaxResults = (value) => {\n  const parsed = Math.trunc(Number(value));\n  if (!Number.isFinite(parsed) || parsed < 1) return 25;\n  return Math.max(1, Math.min(1000, parsed));\n};\nconst cleanQuery = (value) => {\n  const text = clean(value) || 'http';\n  if (text.length > 200) throw new Error('query must be 200 characters or fewer');\n  return text;\n};\nconst splitList = (value) => {\n  const parts = Array.isArray(value) ? value : String(value || '').split(/[,\\n;]+/);\n  const out = [];\n  for (const part of parts) {\n    const text = clean(part);\n    if (text && !out.some((item) => item.toLowerCase() === text.toLowerCase())) out.push(text);\n  }\n  if (out.length > 20) throw new Error('Each filter accepts at most 20 entries per run');\n  for (const text of out) {\n    if (text.length > 80) throw new Error('Each filter entry must be 80 characters or fewer');\n  }\n  return out;\n};\nconst maxResults = clampMaxResults(settings.maxResults);\nconst query = cleanQuery(settings.query);\nconst keywords = splitList(settings.keywordFilter);\nconst excludes = splitList(settings.excludeKeyword);\nconst licenses = splitList(settings.licenseFilter);\nlet minImports = 0;\nif (settings.minImports !== null && settings.minImports !== undefined && clean(settings.minImports) !== '') {\n  const parsed = Number(clean(settings.minImports));\n  if (!Number.isFinite(parsed) || parsed < 0 || !Number.isInteger(parsed)) {\n    throw new Error('minImports must be a non-negative integer');\n  }\n  minImports = parsed;\n}\nconst watchKey = 'query:' + query.toLowerCase() + '|limit:' + maxResults\n  + '|kw:' + keywords.map((token) => token.toLowerCase()).sort().join(',')\n  + '|ex:' + excludes.map((token) => token.toLowerCase()).sort().join(',')\n  + '|lic:' + licenses.map((token) => token.toLowerCase()).sort().join(',')\n  + '|minimp:' + minImports;\nconst rawValidRows = rows.filter((row) => row && typeof row === 'object' && row.status !== 'no_results'\n  && (clean(row.package) || clean(row.module_path) || clean(row.package_url)));\nconst VERSION_RE = /\\b((?:v|go)\\d+(?:\\.\\d+)*(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?)\\b/;\nconst parseMetadata = (value) => {\n  const text = clean(value);\n  const parts = text ? text.split('|').map((part) => clean(part)) : [];\n  const importedMatch = text.match(/Imported by\\s+([\\d,]+)/i);\n  let importedBy = null;\n  if (importedMatch) {\n    const parsed = Number(importedMatch[1].replace(/,/g, ''));\n    if (Number.isFinite(parsed)) importedBy = parsed;\n  }\n  const versionMatch = text.match(VERSION_RE);\n  const publishedMatch = text.match(/published on\\s+([^|]+)/i);\n  return {\n    imported_by: importedBy,\n    version: versionMatch ? versionMatch[1] : '',\n    published: publishedMatch ? clean(publishedMatch[1]) : '',\n    license: parts.length >= 3 ? parts[parts.length - 1] : '',\n  };\n};\nconst normalizeRow = (row, scrapedAt) => {\n  const rawPackage = clean(row.package);\n  let rawModule = clean(row.module_path);\n  if (rawModule.startsWith('(') && rawModule.endsWith(')')) rawModule = clean(rawModule.slice(1, -1));\n  let packageName = rawPackage;\n  let importPath = rawModule;\n  if (rawPackage.includes(' (') && rawPackage.endsWith(')')) {\n    const index = rawPackage.indexOf(' (');\n    packageName = clean(rawPackage.slice(0, index));\n    importPath = clean(rawPackage.slice(index + 2, -1)) || rawModule;\n  }\n  if (!importPath) importPath = packageName;\n  if (!packageName) packageName = importPath;\n  if (!packageName && !importPath) return null;\n  const meta = parseMetadata(row.metadata);\n  const packageUrl = clean(row.package_url);\n  return {\n    package: packageName,\n    import_path: importPath,\n    synopsis: clean(row.synopsis),\n    version: meta.version,\n    published: meta.published,\n    license: meta.license,\n    imported_by: meta.imported_by,\n    package_url: packageUrl,\n    source: clean(row.source) || 'pkg.go.dev',\n    scraped_at: clean(row.scraped_at) || scrapedAt,\n    search_query: query,\n    watch_key: watchKey,\n  };\n};\nconst identityOf = (row) => clean(row.package_url) || clean(row.import_path) || clean(row.package);\nconst scrapedAt = new Date().toISOString();\nconst allPackages = [];\nconst seen = new Set();\nfor (const row of rawValidRows) {\n  const pkg = normalizeRow(row, scrapedAt);\n  if (!pkg) continue;\n  const identity = identityOf(pkg);\n  if (!identity || seen.has(identity)) continue;\n  seen.add(identity);\n  allPackages.push(pkg);\n}\nconst matchesFilters = (pkg) => {\n  const haystack = [pkg.package, pkg.import_path, pkg.synopsis, pkg.license, pkg.version, pkg.search_query]\n    .join(' ').toLowerCase();\n  if (keywords.length && !keywords.some((token) => haystack.includes(token.toLowerCase()))) return false;\n  if (excludes.length && excludes.some((token) => haystack.includes(token.toLowerCase()))) return false;\n  if (licenses.length) {\n    const current = clean(pkg.license).toLowerCase();\n    if (!current || !licenses.some((token) => current.includes(token.toLowerCase()))) return false;\n  }\n  if (minImports > 0) {\n    if (pkg.imported_by === null || pkg.imported_by === undefined || pkg.imported_by < minImports) return false;\n  }\n  return true;\n};\nconst candidates = allPackages.filter(matchesFilters);\nconst rawIds = new Set(allPackages.map(identityOf));\nconst complete = rawValidRows.length > 0 && rawValidRows.length < maxResults;\nconst staticData = $getWorkflowStaticData('global');\nconst store = staticData.goPackageSearchSeen && typeof staticData.goPackageSearchSeen === 'object'\n  ? staticData.goPackageSearchSeen : {};\nconst previous = store[watchKey] && typeof store[watchKey] === 'object' ? store[watchKey] : {};\nconst nextScope = { ...previous };\nconst SNAPSHOT_FIELDS = [\n  'package', 'import_path', 'synopsis', 'version', 'published', 'license',\n  'imported_by', 'package_url', 'source', 'scraped_at', 'search_query', 'watch_key',\n];\nconst TRACKED_FIELDS = ['package', 'import_path', 'synopsis', 'version', 'license'];\nconst numeric = (value) => {\n  if (value === null || value === undefined || typeof value === 'boolean') return null;\n  const parsed = Number(String(value).replace(/,/g, '').trim());\n  return Number.isFinite(parsed) ? parsed : null;\n};\nconst fieldValue = (field, row) => {\n  const value = row ? row[field] : null;\n  if (value === null || value === undefined) return '';\n  if (typeof value === 'boolean') return value ? 'true' : 'false';\n  if (typeof value === 'number') return String(value);\n  return clean(value);\n};\nconst snapshotOf = (row, watch) => {\n  const snap = {};\n  for (const field of SNAPSHOT_FIELDS) {\n    if (field === 'watch_key' || field === 'first_seen' || field === 'last_seen') continue;\n    const value = row ? row[field] : null;\n    if (field === 'imported_by') {\n      const parsed = numeric(value);\n      snap[field] = parsed === null ? null : Math.trunc(parsed);\n    } else {\n      snap[field] = clean(value);\n    }\n  }\n  snap.watch_key = clean(watch) || clean(row && row.watch_key);\n  snap.first_seen = clean(row && row.first_seen) || clean(row && row.scraped_at);\n  snap.last_seen = clean(row && row.last_seen) || clean(row && row.scraped_at);\n  return snap;\n};\nconst CHANGE_ORDER = { new: 0, version_changed: 1, updated: 2, removed: 3 };\nconst CHANGE_LABELS = {\n  new: ['new package', 'new packages'],\n  version_changed: ['version change', 'version changes'],\n  updated: ['updated package', 'updated packages'],\n  removed: ['removed', 'removed'],\n};\nconst CHANGE_DISPLAY = {\n  new: 'new',\n  version_changed: 'version changed',\n  updated: 'updated',\n  removed: 'removed',\n};\nconst changes = [];\nfor (const row of candidates) {\n  const identity = identityOf(row);\n  const scraped = clean(row.scraped_at);\n  const prev = previous[identity];\n  if (!prev || typeof prev !== 'object') {\n    const change = { ...row, change_type: 'new', changed_fields: '', previous: {}, first_seen: scraped, last_seen: scraped, watch_key: watchKey };\n    changes.push(change);\n    nextScope[identity] = snapshotOf({ ...row, first_seen: scraped, last_seen: scraped }, watchKey);\n    continue;\n  }\n  const changed = [];\n  const previousValues = {};\n  for (const field of TRACKED_FIELDS) {\n    if (fieldValue(field, prev) !== fieldValue(field, row)) {\n      changed.push(field);\n      previousValues[field] = field in prev ? prev[field] : '';\n    }\n  }\n  const firstSeen = clean(prev.first_seen) || scraped;\n  if (!changed.length) {\n    const snap = snapshotOf(prev, watchKey);\n    snap.first_seen = firstSeen;\n    snap.last_seen = scraped;\n    nextScope[identity] = snap;\n    continue;\n  }\n  const changeType = changed.includes('version') ? 'version_changed' : 'updated';\n  changes.push({\n    ...row,\n    change_type: changeType,\n    changed_fields: changed.join(', '),\n    previous: previousValues,\n    first_seen: firstSeen,\n    last_seen: scraped,\n    watch_key: watchKey,\n  });\n  const snap = snapshotOf(row, watchKey);\n  snap.first_seen = firstSeen;\n  snap.last_seen = scraped;\n  nextScope[identity] = snap;\n}\nif (rawValidRows.length > 0 && complete) {\n  for (const identity of Object.keys(previous)) {\n    if (rawIds.has(identity)) continue;\n    const prev = previous[identity];\n    if (!prev || typeof prev !== 'object') continue;\n    const snap = snapshotOf(prev, watchKey);\n    const change = {};\n    for (const field of SNAPSHOT_FIELDS) change[field] = snap[field] === undefined ? '' : snap[field];\n    change.change_type = 'removed';\n    change.changed_fields = '';\n    change.previous = snap;\n    change.first_seen = clean(prev.first_seen);\n    change.last_seen = clean(prev.last_seen);\n    change.watch_key = watchKey;\n    changes.push(change);\n    delete nextScope[identity];\n  }\n}\nstore[watchKey] = nextScope;\nstaticData.goPackageSearchSeen = store;\nif (!changes.length) return [];\nconst sortChanges = (items) => items.slice().sort((a, b) => {\n  const order = (CHANGE_ORDER[a.change_type] === undefined ? 9 : CHANGE_ORDER[a.change_type])\n    - (CHANGE_ORDER[b.change_type] === undefined ? 9 : CHANGE_ORDER[b.change_type]);\n  if (order) return order;\n  const ai = typeof a.imported_by === 'number' ? a.imported_by : -1;\n  const bi = typeof b.imported_by === 'number' ? b.imported_by : -1;\n  if (bi !== ai) return bi - ai;\n  const pathA = clean(a.import_path).toLowerCase();\n  const pathB = clean(b.import_path).toLowerCase();\n  if (pathA !== pathB) return pathA < pathB ? -1 : 1;\n  const nameA = clean(a.package).toLowerCase();\n  const nameB = clean(b.package).toLowerCase();\n  if (nameA === nameB) return 0;\n  return nameA < nameB ? -1 : 1;\n});\nconst sorted = sortChanges(changes);\nconst counts = { new: 0, version_changed: 0, updated: 0, removed: 0 };\nfor (const change of sorted) {\n  if (counts[change.change_type] !== undefined) counts[change.change_type] += 1;\n}\nconst countLabel = (kind, count) => {\n  const labels = CHANGE_LABELS[kind] || [kind, kind];\n  return count + ' ' + (count === 1 ? labels[0] : labels[1]);\n};\nconst parts = [];\nfor (const kind of ['new', 'version_changed', 'updated', 'removed']) {\n  if (counts[kind]) parts.push(countLabel(kind, counts[kind]));\n}\nconst subject = parts.length ? 'Go packages update: ' + parts.join(', ') : 'Go packages: 0 changes';\nconst labelOf = (field) => clean(field).replace(/_/g, ' ');\nconst blocks = [];\nsorted.forEach((change, index) => {\n  const kind = clean(change.change_type) || 'change';\n  const changedFields = clean(change.changed_fields).split(',').map((part) => part.trim()).filter(Boolean);\n  const previousValues = change.previous && typeof change.previous === 'object' ? change.previous : {};\n  const details = [];\n  if ((kind === 'version_changed' || kind === 'updated') && changedFields.length) {\n    details.push(changedFields.map((field) => {\n      const oldValue = cleanValue(previousValues[field]) || '(empty)';\n      const newValue = fieldValue(field, change) || '(empty)';\n      return labelOf(field) + ': ' + oldValue + ' -> ' + newValue;\n    }).join(' | '));\n  }\n  const meta = [];\n  if (clean(change.version)) meta.push('version: ' + clean(change.version));\n  if (clean(change.license)) meta.push('license: ' + clean(change.license));\n  if (typeof change.imported_by === 'number' && Number.isFinite(change.imported_by)) {\n    meta.push('imported by: ' + Math.trunc(change.imported_by).toLocaleString('en-US'));\n  }\n  if (clean(change.published)) meta.push('published: ' + clean(change.published));\n  const name = clean(change.package) || 'package';\n  const importPath = clean(change.import_path);\n  const title = importPath && importPath !== name ? name + ' (' + importPath + ')' : name;\n  const block = [(index + 1) + '. ' + title + ' (' + (CHANGE_DISPLAY[kind] || kind) + ')'];\n  if (details.length) block.push(details.join(' | '));\n  if (meta.length) block.push(meta.join(' | '));\n  if (kind !== 'removed' && clean(change.synopsis)) {\n    let synopsis = clean(change.synopsis);\n    if (synopsis.length > 280) synopsis = synopsis.slice(0, 277).trimEnd() + '...';\n    block.push('Synopsis: ' + synopsis);\n  }\n  if (clean(change.package_url)) block.push('Package: ' + clean(change.package_url));\n  blocks.push(block.join('\\n'));\n});\nconst digest = subject + '\\n\\n' + blocks.join('\\n\\n')\n  + '\\n\\nPowered by https://apify.com/benthepythondev/go-package-search-scraper';\nreturn [{\n  json: {\n    count: sorted.length,\n    new_count: counts.new,\n    version_changed_count: counts.version_changed,\n    updated_count: counts.updated,\n    removed_count: counts.removed,\n    subject,\n    digest,\n    changes: sorted,\n    slackWebhookUrl: clean(settings.slackWebhookUrl),\n    max_results: maxResults,\n    query,\n    watch_key: watchKey,\n    complete,\n  },\n}];\n"
+      }
+    },
+    {
+      "name": "Send Slack digest",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        760,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.slackWebhookUrl }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"text\": {{ JSON.stringify($json.subject + '\\n\\n' + $json.digest) }}\n}",
+        "options": {
+          "timeout": 15000
+        }
+      }
+    },
+    {
+      "name": "Split package rows",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        760,
+        200
+      ],
+      "parameters": {
+        "fieldToSplitOut": "changes",
+        "options": {}
+      }
+    },
+    {
+      "name": "Append to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1040,
+        200
+      ],
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Go Package Watch"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Deliver the digest",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        760,
+        360
+      ],
+      "parameters": {
+        "width": 440,
+        "height": 240,
+        "content": "### 4. Deliver the digest\n\nReplace the Slack webhook URL in **Set watch settings** and the Google Sheet ID on **Append to Google Sheets**. Both destinations receive the same changed packages; disable either node if you only need one. The sheet name is `Go Package Watch` and the node appends one row per changed package.\n\nIf the Actor fails or returns no matching rows, the workflow stops with the HTTP error. If every returned row matches the snapshot, the Code node returns no items and the Slack and Sheets nodes are skipped."
+      }
+    }
+  ],
+  "connections": {
+    "Daily schedule": {
+      "main": [
+        [
+          {
+            "node": "Set watch settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set watch settings": {
+      "main": [
+        [
+          {
+            "node": "Run Go Package Search Scraper",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Go Package Search Scraper": {
+      "main": [
+        [
+          {
+            "node": "Compare package snapshot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compare package snapshot": {
+      "main": [
+        [
+          {
+            "node": "Send Slack digest",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Split package rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split package rows": {
+      "main": [
+        [
+          {
+            "node": "Append to Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "go-package-search-watch-v1",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

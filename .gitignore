@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.DS_Store
+*.log
+go-package-search.json
+go-package-search-digest.txt
+go-package-search-state.json
+node_modules/
